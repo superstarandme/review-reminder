@@ -5,7 +5,9 @@
     python review_reminder.py add "ROS 2 节点与话题"
     python review_reminder.py list
     python review_reminder.py due
-    python review_reminder.py done 1
+    python review_reminder.py done 1        # 答对但吃力
+    python review_reminder.py done 1 easy   # 轻松答对，拉长间隔
+    python review_reminder.py done 1 fail   # 没答上来，2 天后重来
 """
 import json
 import sys
@@ -61,17 +63,34 @@ def due():
         print("今天没有到期的复习。")
 
 
-def done(index):
+def done(index, grade="hard"):
+    """标记一次复习完成，并按回忆质量调整下一次间隔（SM-2 lite）。
+
+    grade: easy=轻松答对，下次间隔约 x2.5；hard=答对但吃力，保持计划；
+    fail=没答上来，2 天后重来。
+    """
     items = load()
     item = items[index - 1]
-    today = date.today().isoformat()
+    today = date.today()
     pending = [d for d in item["reviews"] if d not in item["done"]]
     if not pending:
         print("这个主题已经全部复习完了。")
         return
     item["done"].append(pending[0])
+    item.setdefault("grades", []).append({"date": today.isoformat(), "grade": grade})
+    rest = [d for d in item["reviews"] if d not in item["done"]]
+    if grade == "fail":
+        nxt = (today + timedelta(days=2)).isoformat()
+        item["reviews"] = sorted(item["done"] + [nxt] + rest)
+        print(f"没关系，先补弱点：{item['topic']} 已安排 {nxt} 再测。")
+    elif grade == "easy" and rest:
+        gap = (date.fromisoformat(rest[0]) - today).days
+        nxt = (today + timedelta(days=max(gap, round(gap * 2.5)))).isoformat()
+        item["reviews"] = sorted(item["done"] + [nxt] + rest[1:])
+        print(f"轻松答对，下次间隔拉长：{item['topic']} 下次 {nxt}。")
+    else:
+        print(f"完成一次复习：{item['topic']}（{pending[0]}，实际 {today.isoformat()}）")
     save(items)
-    print(f"完成一次复习：{item['topic']}（{pending[0]}，实际 {today}）")
 
 
 if __name__ == "__main__":
@@ -85,6 +104,6 @@ if __name__ == "__main__":
     elif args[0] == "due":
         due()
     elif args[0] == "done" and len(args) > 1:
-        done(int(args[1]))
+        done(int(args[1]), args[2] if len(args) > 2 else "hard")
     else:
         print(__doc__)
