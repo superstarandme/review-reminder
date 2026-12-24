@@ -36,3 +36,27 @@ class TestReviewReminder(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestAdaptiveIntervals(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        rr.DATA_FILE = Path(self.tmp.name) / "reviews.json"
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def test_fail_reschedules_in_2_days(self):
+        rr.add("demo")
+        rr.done(1, "fail")
+        item = rr.load()[0]
+        self.assertIn((date.today() + timedelta(days=2)).isoformat(), item["reviews"])
+        self.assertEqual(item["grades"][0]["grade"], "fail")
+
+    def test_easy_stretches_next_interval(self):
+        rr.add("demo")
+        before = rr.load()[0]["reviews"][1]
+        rr.done(1, "easy")
+        item = rr.load()[0]
+        pending = [d for d in item["reviews"] if d not in item["done"]]
+        self.assertGreater(pending[0], before)
